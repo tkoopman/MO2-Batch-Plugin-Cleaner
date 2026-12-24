@@ -4,7 +4,7 @@
 #     https://www.nexusmods.com/fallout4/mods/85067
 #
 # This version created by GoriRed
-# Version: 1.2
+# Version: 1.4
 # License: CC-BY-NC
 # https://github.com/tkoopman/MO2-Batch-Plugin-Cleaner
 
@@ -17,6 +17,7 @@ import typing
 
 from PyQt6.QtCore import (
     QAbstractTableModel,
+    QCoreApplication,
     QModelIndex,
     QPoint,
     QSortFilterProxyModel,
@@ -26,7 +27,8 @@ from PyQt6.QtGui import QAction, QIcon
 from PyQt6.QtWidgets import QDialog, QMenu, QMessageBox, QWidget
 import mobase  # type: ignore
 
-from . import ui_main_screen
+from . import ui_batch_plugin_cleaner_main_screen
+from . import ui_batch_plugin_cleaner_progress_screen
 from . import icons
 from . import cleaning_data
 from .cleaning_data import crc32, crc_cleaning_data, source
@@ -260,15 +262,24 @@ class Plugins:
             origin = organizer.pluginList().origin(plugin_name)
             mod = organizer.modList().getMod(origin)
 
-            match origin:
-                case "data":
-                    directory = Path(
-                        organizer.managedGame().dataDirectory().absolutePath()
-                    )
-                case "overwrite":
-                    directory = Path(organizer.overwritePath())
-                case _:
-                    directory = Path(mod.absolutePath())
+            try:
+                match origin:
+                    case "data":
+                        directory = Path(
+                            organizer.managedGame().dataDirectory().absolutePath()
+                        )
+                    case "overwrite":
+                        directory = Path(organizer.overwritePath())
+                    case _:
+                        directory = Path(mod.absolutePath())
+            except Exception as e:
+                raise Exception(
+                    QCoreApplication.translate(
+                        "BatchPluginCleaner",
+                        "Error determining directory for plugin {plugin} with origin {origin}: {error}",
+                    ).format(plugin=plugin_name, origin=origin, error=e)
+                )
+
             filename = directory / plugin_name
 
             crc = crc32.from_file(filename) if Path(filename).is_file() else None
@@ -488,13 +499,13 @@ class plugin_select_model(QAbstractTableModel):
         ):
             match section:
                 case 0:
-                    return "Plugin"
+                    return QCoreApplication.translate("BatchPluginCleaner", "Plugin")
                 case 1:
                     return None
                 case 2:
-                    return "Pri"
+                    return QCoreApplication.translate("BatchPluginCleaner", "Priority")
                 case 3:
-                    return "CRC"
+                    return QCoreApplication.translate("BatchPluginCleaner", "CRC")
                 case _:
                     return None
 
@@ -523,15 +534,15 @@ class plugin_select_model(QAbstractTableModel):
 
                 if role == Qt.ItemDataRole.ToolTipRole:
                     return (
-                        "Primary Plugin"
+                        QCoreApplication.translate("BatchPluginCleaner", "Primary Plugin")
                         if plugin["type"] == plugin_type.PRIMARY
                         else (
-                            "DLC Plugin"
+                            QCoreApplication.translate("BatchPluginCleaner", "DLC Plugin")
                             if plugin["type"] == plugin_type.DLC
                             else (
-                                "Creation Club Plugin"
+                                QCoreApplication.translate("BatchPluginCleaner", "Creation Club Plugin")
                                 if plugin["type"] == plugin_type.CC
-                                else f"Mod: {plugin["origin"]}"
+                                else QCoreApplication.translate("BatchPluginCleaner", "Mod: {origin}").format(origin=plugin["origin"])
                             )
                         )
                     )
@@ -559,30 +570,32 @@ class plugin_select_model(QAbstractTableModel):
                             return icons.CLEAN_STATE_MANUAL
                 if role == Qt.ItemDataRole.ToolTipRole:
                     if is_dynamic:
-                        return f"Do not clean. Dynamic patches start at {self.__plugins.first_dynamic_name}"
+                        return QCoreApplication.translate(
+                            "BatchPluginCleaner", "Do not clean. Dynamic patches start at {name}"
+                        ).format(name=self.__plugins.first_dynamic_name)
                     match plugin["state"]:
                         case plugin_clean_state.UNKNOWN:
-                            return "Unknown cleaning state"
+                            return QCoreApplication.translate("BatchPluginCleaner", "Unknown cleaning state")
                         case plugin_clean_state.CLEAN:
                             return (
-                                "Clean [No Records]"
+                                QCoreApplication.translate("BatchPluginCleaner", "Clean [No Records]")
                                 if plugin["hasNoRecords"]
                                 else (
-                                    "Clean [LOOT Masterlist]"
+                                    QCoreApplication.translate("BatchPluginCleaner", "Clean [LOOT Masterlist]")
                                     if plugin["cleaning_data"]
                                     and plugin["cleaning_data"].source == source.LOOT
-                                    else "Clean [User Data]"
+                                    else QCoreApplication.translate("BatchPluginCleaner", "Clean [User Data]")
                                 )
                             )
                         case plugin_clean_state.DIRTY:
                             return (
-                                "Dirty [LOOT Masterlist]"
+                                QCoreApplication.translate("BatchPluginCleaner", "Dirty [LOOT Masterlist]")
                                 if plugin["cleaning_data"]
                                 and plugin["cleaning_data"].source == source.LOOT
-                                else "Dirty [User Data]"
+                                else QCoreApplication.translate("BatchPluginCleaner", "Dirty [User Data]")
                             )
                         case plugin_clean_state.REQUIRES_MANUAL:
-                            return "Plugin requires manual cleaning"
+                            return QCoreApplication.translate("BatchPluginCleaner", "Plugin requires manual cleaning")
             case 2:
                 if role in {Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole}:
                     return plugin["priority"]
@@ -616,7 +629,7 @@ class plugin_select_model(QAbstractTableModel):
 class PluginSelectWindow(QDialog):
     def __init__(self, plugins: Plugins, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.__main_screen = ui_main_screen.Ui_main_screen()
+        self.__main_screen = ui_batch_plugin_cleaner_main_screen.Ui_BatchPluginCleanerMainScreen()
         self.__main_screen.setupUi(self)  # type: ignore
         self.__plugins = plugins
         self.__plugins_model = plugin_select_model(plugins)
@@ -635,6 +648,75 @@ class PluginSelectWindow(QDialog):
             Qt.ContextMenuPolicy.CustomContextMenu
         )
         self.__main_screen.pluginsView.customContextMenuRequested.connect(self.show_context_menu)  # type: ignore
+
+        self.__main_screen.enableSelectedButton.clicked.connect(self.context_menu_enable_selected)  # type: ignore
+        self.__main_screen.disableSelectedButton.clicked.connect(self.context_menu_disable_selected)  # type: ignore
+        self.__main_screen.invertSelectedButton.clicked.connect(self.context_menu_invert_selected)  # type: ignore
+        self.__main_screen.ignoreSelectedButton.clicked.connect(self.ignore_selected)  # type: ignore
+        self.__main_screen.allowCleaningButton.clicked.connect(self.allow_cleaning_selected)  # type: ignore
+        self.__main_screen.dynamicPatchButton.clicked.connect(self.toggle_dynamic)  # type: ignore
+        self.__main_screen.resetAllButton.clicked.connect(self.context_menu_reset_all)  # type: ignore
+        self.__main_screen.pluginsView.selectionModel().selectionChanged.connect(self.update_action_buttons)  # type: ignore
+        self.__proxyModel.dataChanged.connect(self.update_action_buttons)  # type: ignore
+        self.update_action_buttons()
+
+    def __selected_plugins(self) -> list[plugin]:
+        selected_rows = self.__main_screen.pluginsView.selectionModel().selectedRows(0)
+        return [
+            plugin for row in selected_rows
+            if (plugin := self.__plugins[row.data()]) is not None
+        ]
+
+    def __selection_states(self, selected_plugins: list[plugin]) -> tuple[bool, bool, bool]:
+        selected_states = [p["selected"] for p in selected_plugins if not p["ignore"]]
+        all_ignored = bool(selected_plugins) and all(p["ignore"] for p in selected_plugins)
+        all_enabled = bool(selected_states) and all(selected_states)
+        all_disabled = bool(selected_states) and not any(selected_states)
+        return all_ignored, all_enabled, all_disabled
+
+    @staticmethod
+    def __ignore_action_states(selected_plugins: list[plugin]) -> tuple[bool, bool]:
+        return any(not p["ignore"] for p in selected_plugins), any(p["ignore"] for p in selected_plugins)
+
+    def update_action_buttons(self):
+        selected_plugins = self.__selected_plugins()
+        all_ignored, all_enabled, all_disabled = self.__selection_states(selected_plugins)
+        can_ignore, can_allow = self.__ignore_action_states(selected_plugins)
+        can_check = bool(selected_plugins) and not all_ignored
+
+        self.__main_screen.enableSelectedButton.setEnabled(can_check and not all_enabled)
+        self.__main_screen.disableSelectedButton.setEnabled(can_check and not all_disabled)
+        self.__main_screen.invertSelectedButton.setEnabled(can_check and not all_enabled and not all_disabled)
+        self.__main_screen.ignoreSelectedButton.setEnabled(can_ignore)
+        self.__main_screen.allowCleaningButton.setEnabled(can_allow)
+        is_current_dynamic = (
+            len(selected_plugins) == 1
+            and self.__plugins.first_dynamic != -1
+            and selected_plugins[0]["priority"] == self.__plugins.first_dynamic
+        )
+        self.__main_screen.dynamicPatchButton.setEnabled(len(selected_plugins) == 1)
+        self.__main_screen.dynamicPatchButton.setText(
+            QCoreApplication.translate("BatchPluginCleaner", "Clear first dynamic patch")
+            if is_current_dynamic
+            else QCoreApplication.translate("BatchPluginCleaner", "Set first dynamic patch")
+        )
+        self.__main_screen.resetAllButton.setEnabled(len(self.__plugins) > 0)
+
+    def ignore_selected(self):
+        self.set_selected_ignore(True)
+
+    def allow_cleaning_selected(self):
+        self.set_selected_ignore(False)
+
+    def toggle_dynamic(self):
+        selected_rows = self.__main_screen.pluginsView.selectionModel().selectedRows(0)
+        if len(selected_rows) != 1:
+            return
+        selected_plugin = self.__plugins[selected_rows[0].data()]
+        if selected_plugin and self.__plugins.first_dynamic != -1 and selected_plugin["priority"] == self.__plugins.first_dynamic:
+            self.context_menu_clear_dynamic()
+        else:
+            self.context_menu_set_dynamic()
 
     def filter(self):
         filter_text = self.__main_screen.filterEdit.text()
@@ -655,48 +737,51 @@ class PluginSelectWindow(QDialog):
         if not selected_rows:
             return
 
-        # Gather the check states of selected plugins
-        selected_plugins = [
-            self.__plugins[row.data()]
-            for row in selected_rows
-            if self.__plugins[row.data()]
-        ]
-        all_ignored  = len(selected_plugins) > 0 and all(p["ignore"] for p in selected_plugins)
-        selected_states = [p["selected"] for p in selected_plugins if not p["ignore"]]
-        all_enabled  = bool(selected_states) and all(selected_states)
-        all_disabled = bool(selected_states) and not any(selected_states)
+        selected_plugins = self.__selected_plugins()
+        all_ignored, all_enabled, all_disabled = self.__selection_states(selected_plugins)
+        can_ignore, can_allow = self.__ignore_action_states(selected_plugins)
 
-        action = QAction("Enable selected", self)
-        action.setToolTip("Check all selected plugins")
+        action = QAction(QCoreApplication.translate("BatchPluginCleaner", "Enable selected"), self)
+        action.setToolTip(QCoreApplication.translate("BatchPluginCleaner", "Check all selected plugins"))
         action.setEnabled(not all_ignored and not all_enabled)
         action.triggered.connect(self.context_menu_enable_selected)  # type: ignore
         context_menu.addAction(action)  # type: ignore
 
-        action = QAction("Disable selected", self)
-        action.setToolTip("Uncheck all selected plugins")
+        action = QAction(QCoreApplication.translate("BatchPluginCleaner", "Disable selected"), self)
+        action.setToolTip(QCoreApplication.translate("BatchPluginCleaner", "Uncheck all selected plugins"))
         action.setEnabled(not all_ignored and not all_disabled)
         action.triggered.connect(self.context_menu_disable_selected)  # type: ignore
         context_menu.addAction(action)  # type: ignore
         if not all_ignored and not all_enabled and not all_disabled:
-            action = QAction("Invert selected", self)
-            action.setToolTip("Toggle the check state of all selected plugins")
+            action = QAction(QCoreApplication.translate("BatchPluginCleaner", "Invert selected"), self)
+            action.setToolTip(QCoreApplication.translate("BatchPluginCleaner", "Toggle the check state of all selected plugins"))
             action.triggered.connect(self.context_menu_invert_selected)  # type: ignore
             context_menu.addAction(action)  # type: ignore
 
-        context_menu.addSeparator()
+        action = QAction(QCoreApplication.translate("BatchPluginCleaner", "Reset All"), self)
+        action.setToolTip(QCoreApplication.translate("BatchPluginCleaner", "Reset all plugins to their default state"))
+        action.triggered.connect(self.context_menu_reset_all)  # type: ignore
+        context_menu.addAction(action)  # type: ignore
 
-        # Determine ignore label based on the right-clicked plugin
+        context_menu.addSection(QCoreApplication.translate("BatchPluginCleaner", "Auto Selection"))
+
+        action = QAction(QCoreApplication.translate("BatchPluginCleaner", "Ignore"), self)
+        action.setToolTip(QCoreApplication.translate("BatchPluginCleaner", "Prevent selected plugins from being selected for cleaning."))
+        action.setEnabled(can_ignore)
+        action.triggered.connect(self.ignore_selected)  # type: ignore
+        context_menu.addAction(action)  # type: ignore
+
+        action = QAction(QCoreApplication.translate("BatchPluginCleaner", "Auto"), self)
+        action.setToolTip(QCoreApplication.translate("BatchPluginCleaner", "Restore the default selection state for ignored plugins."))
+        action.setEnabled(can_allow)
+        action.triggered.connect(self.allow_cleaning_selected)  # type: ignore
+        context_menu.addAction(action)  # type: ignore
+
         clicked_index = index if index.column() == 0 else index.sibling(index.row(), 0)
         clicked_plugin_name = self.__main_screen.pluginsView.model().data(clicked_index, Qt.ItemDataRole.DisplayRole)  # type: ignore
         clicked_plugin = self.__plugins[clicked_plugin_name] if isinstance(clicked_plugin_name, str) else None
         if not clicked_plugin:
             return
-
-        new_ignore = not clicked_plugin["ignore"]
-        action = QAction("Do not clean" if new_ignore else "Allow cleaning", self)
-        action.setToolTip("Toggle cleaning for all selected plugins")
-        action.triggered.connect(lambda: self.context_menu_toggle_ignore(new_ignore))  # type: ignore
-        context_menu.addAction(action)  # type: ignore
 
         is_current_dynamic = (
             self.__plugins.first_dynamic != -1
@@ -704,27 +789,20 @@ class PluginSelectWindow(QDialog):
         )
 
         if is_current_dynamic:
-            action = QAction("Clear first dynamic patch", self)
-            action.setToolTip("Remove the first dynamic patch setting and restore affected plugins to default state")
+            action = QAction(QCoreApplication.translate("BatchPluginCleaner", "Clear first dynamic patch"), self)
+            action.setToolTip(QCoreApplication.translate("BatchPluginCleaner", "Remove the first dynamic patch setting and restore affected plugins to default state"))
             action.setEnabled(len(selected_rows) == 1)
             action.triggered.connect(self.context_menu_clear_dynamic)  # type: ignore
         else:
-            action = QAction("Set first dynamic patch", self)
-            action.setToolTip("Will never auto select this mod or any with higher priority")
+            action = QAction(QCoreApplication.translate("BatchPluginCleaner", "Set first dynamic patch"), self)
+            action.setToolTip(QCoreApplication.translate("BatchPluginCleaner", "Will never auto select this mod or any with higher priority"))
             action.setEnabled(len(selected_rows) == 1)
             action.triggered.connect(self.context_menu_set_dynamic)  # type: ignore
         context_menu.addAction(action)  # type: ignore
 
-        context_menu.addSeparator()
-
-        action = QAction("Reset All", self)
-        action.setToolTip("Reset all plugins to their default state")
-        action.triggered.connect(self.context_menu_reset_all)  # type: ignore
-        context_menu.addAction(action)  # type: ignore
-
         context_menu.exec(self.__main_screen.pluginsView.mapToGlobal(position))  # type: ignore
 
-    def context_menu_toggle_ignore(self, new_ignore: bool):
+    def set_selected_ignore(self, new_ignore: bool):
         model = self.__main_screen.pluginsView.model()
         if not model:
             return
@@ -735,7 +813,7 @@ class PluginSelectWindow(QDialog):
 
         for index in selected_rows:
             plugin = self.__plugins[index.data()]
-            if plugin:
+            if plugin and plugin["ignore"] != new_ignore:
                 plugin["ignore"] = new_ignore
 
                 if plugin["ignore"]:
@@ -761,20 +839,11 @@ class PluginSelectWindow(QDialog):
 
     def __reset_plugin_state_range(self, start: int, end: int):
         """Reset selected state for all plugins with priority in [start, end]."""
-        model = self.__main_screen.pluginsView.model()
-        if not model:
-            return
-
-        for x in range(model.rowCount()):
-            col0_index = model.index(x, 0)
-            p = to_int(model.data(model.index(x, 2), Qt.ItemDataRole.DisplayRole), -1)
-            if start <= p <= end:
-                plugin_name = model.data(col0_index, Qt.ItemDataRole.DisplayRole)  # type: ignore
-                p_obj = self.__plugins[plugin_name] if isinstance(plugin_name, str) else None
-                if p_obj is None:
-                    continue
-                p_obj["selected"] = self.__plugins.selected_default(p_obj)
-                model.dataChanged.emit(col0_index, col0_index, [Qt.ItemDataRole.CheckStateRole])  # type: ignore
+        for row, plugin in enumerate(self.__plugins):
+            if start <= plugin["priority"] <= end:
+                plugin["selected"] = self.__plugins.selected_default(plugin)
+                index = self.__plugins_model.index(row, 0)
+                self.__plugins_model.dataChanged.emit(index, index, [Qt.ItemDataRole.CheckStateRole])  # type: ignore
 
         row_count = self.__plugins_model.rowCount()
         if row_count > 0:
@@ -797,16 +866,14 @@ class PluginSelectWindow(QDialog):
         self.__reset_plugin_state_range(old_first_dynamic, sys.maxsize)
 
     def context_menu_set_dynamic(self):
-        index = self.__main_screen.pluginsView.currentIndex()
-        if not index.isValid():
+        selected_rows = self.__main_screen.pluginsView.selectionModel().selectedRows(0)
+        if len(selected_rows) != 1:
             return
+        index = selected_rows[0]
 
         model = self.__main_screen.pluginsView.model()
         if not model:
             return
-
-        if index.column() != 0:
-            index = index.sibling(index.row(), 0)
 
         plugin = model.data(index, Qt.ItemDataRole.DisplayRole)  # type: ignore
         priority = to_int(model.data(index.sibling(index.row(), 2), Qt.ItemDataRole.DisplayRole), sys.maxsize)  # type: ignore
@@ -890,11 +957,11 @@ class plugin_progress_model(QAbstractTableModel):
         ):
             match section:
                 case 0:
-                    return "Plugin"
+                    return QCoreApplication.translate("BatchPluginCleaner", "Plugin")
                 case 1:
-                    return "Pri"
+                    return QCoreApplication.translate("BatchPluginCleaner", "Priority")
                 case 2:
-                    return "Status"
+                    return QCoreApplication.translate("BatchPluginCleaner", "Status")
                 case _:
                     return None
 
@@ -916,15 +983,15 @@ class plugin_progress_model(QAbstractTableModel):
 
                 if role == Qt.ItemDataRole.ToolTipRole:
                     return (
-                        "Primary Plugin"
+                        QCoreApplication.translate("BatchPluginCleaner", "Primary Plugin")
                         if plugin["type"] == plugin_type.PRIMARY
                         else (
-                            "DLC Plugin"
+                            QCoreApplication.translate("BatchPluginCleaner", "DLC Plugin")
                             if plugin["type"] == plugin_type.DLC
                             else (
-                                "Creation Club Plugin"
+                                QCoreApplication.translate("BatchPluginCleaner", "Creation Club Plugin")
                                 if plugin["type"] == plugin_type.CC
-                                else f"Mod: {plugin["origin"]}"
+                                else QCoreApplication.translate("BatchPluginCleaner", "Mod: {origin}").format(origin=plugin["origin"])
                             )
                         )
                     )
@@ -936,7 +1003,7 @@ class plugin_progress_model(QAbstractTableModel):
                     return (
                         str(plugin["processed"])
                         if plugin["processed"]
-                        else "In queue..."
+                        else QCoreApplication.translate("BatchPluginCleaner", "In queue...")
                     )
             case _:
                 return None
@@ -960,18 +1027,14 @@ class PluginProgressWindow(QDialog):
         self.__stopped = False
         self.__plugins = plugins
         self.__organizer = plugins.organizer
-        self.__main_screen = ui_main_screen.Ui_main_screen()
-        self.__main_screen.setupUi(self)  # type: ignore
+        self.__progress_screen = ui_batch_plugin_cleaner_progress_screen.Ui_BatchPluginCleanerProgressScreen()
+        self.__progress_screen.setupUi(self)  # type: ignore
         self.__plugins_model = plugin_progress_model(plugins)
         self.__proxyModel = QSortFilterProxyModel()
         self.__proxyModel.setSourceModel(self.__plugins_model)
-        self.__main_screen.pluginsView.setModel(self.__proxyModel)
-        self.__main_screen.pluginsView.resizeColumnsToContents()
-
-        self.__main_screen.filterEdit.setHidden(True)
-        self.__main_screen.pluginsView.setSortingEnabled(False)
-        self.__main_screen.okButton.setHidden(True)
-        self.__main_screen.cancelButton.setText("Stop")
+        self.__progress_screen.pluginsView.setModel(self.__proxyModel)
+        self.__progress_screen.pluginsView.resizeColumnsToContents()
+        self.__progress_screen.progressStopButton.clicked.connect(self.reject)  # type: ignore
 
         # Set global launch args
         self.__outputPath = (
@@ -1012,7 +1075,7 @@ class PluginProgressWindow(QDialog):
             super().reject()
         else:
             self.__canceled = True
-            self.__main_screen.cancelButton.setText("Stopping...")
+            self.__progress_screen.progressStopButton.setText(QCoreApplication.translate("BatchPluginCleaner", "Stopping..."))
 
     def get_log_level(self) -> keep_logs:
         logLevel = self.__organizer.pluginSetting(CleanerPlugin.NAME(), "keep_logs")
@@ -1037,16 +1100,16 @@ class PluginProgressWindow(QDialog):
             plugin = self.__plugins[x]
             if not plugin:
                 self.__stopped = True
-                raise ValueError("Plugin not found")
+                raise ValueError(QCoreApplication.translate("BatchPluginCleaner", "Plugin not found"))
 
             if self.__canceled:
-                self.__plugins_model.update(plugin, "Canceled")
+                self.__plugins_model.update(plugin, QCoreApplication.translate("BatchPluginCleaner", "Canceled"))
                 continue
 
-            self.__plugins_model.update(plugin, "Processing...")
+            self.__plugins_model.update(plugin, QCoreApplication.translate("BatchPluginCleaner", "Processing..."))
 
-            self.__main_screen.pluginsView.selectRow(x)
-            self.__main_screen.pluginsView.scrollTo(self.__proxyModel.index(x, 0))
+            self.__progress_screen.pluginsView.selectRow(x)
+            self.__progress_screen.pluginsView.scrollTo(self.__proxyModel.index(x, 0))
 
             result = self.clean(plugin)
             if isinstance(result, crc_cleaning_data):
@@ -1089,7 +1152,7 @@ class PluginProgressWindow(QDialog):
 
                 log_level = keep_logs.UNKNOWN
                 if crcData.is_clean():
-                    self.__plugins_model.update(plugin, "Clean")
+                    self.__plugins_model.update(plugin, QCoreApplication.translate("BatchPluginCleaner", "Clean"))
                     log_level = keep_logs.ALL
                 else:
                     cleanedCrc = None
@@ -1108,28 +1171,49 @@ class PluginProgressWindow(QDialog):
                             if cleanedData.is_clean():
                                 self.__plugins_model.update(
                                     plugin,
-                                    f"Cleaned - ITM: {crcData.itm} UDR: {crcData.udr}",
+                                    QCoreApplication.translate(
+                                        "BatchPluginCleaner", "Cleaned - ITM: {itm} UDR: {udr}"
+                                    ).format(itm=crcData.itm, udr=crcData.udr),
                                 )
                                 log_level = keep_logs.CLEANED
                             elif not cleanedData.is_auto_cleanable():
                                 self.__plugins_model.update(
                                     plugin,
-                                    f"Attention manual cleaning required - NAV: {crcData.nav}. Cleaned - ITM: {crcData.itm} UDR: {crcData.udr}",
+                                    QCoreApplication.translate(
+                                        "BatchPluginCleaner",
+                                        "Attention manual cleaning required - NAV: {nav}. Cleaned - ITM: {itm} UDR: {udr}",
+                                    ).format(nav=crcData.nav, itm=crcData.itm, udr=crcData.udr),
                                 )
                                 log_level = keep_logs.MANUAL
                             else:
                                 self.__plugins_model.update(
                                     plugin,
-                                    f"Attention unknown cleaning state - Original/Cleaned ITM: {crcData.itm}/{cleanedData.itm} UDR: {crcData.udr}/{cleanedData.udr} NAV: {crcData.nav}/{cleanedData.nav}",
+                                    QCoreApplication.translate(
+                                        "BatchPluginCleaner",
+                                        "Attention unknown cleaning state - Original/Cleaned ITM: {original_itm}/{cleaned_itm} UDR: {original_udr}/{cleaned_udr} NAV: {original_nav}/{cleaned_nav}",
+                                    ).format(
+                                        original_itm=crcData.itm,
+                                        cleaned_itm=cleanedData.itm,
+                                        original_udr=crcData.udr,
+                                        cleaned_udr=cleanedData.udr,
+                                        original_nav=crcData.nav,
+                                        cleaned_nav=cleanedData.nav,
+                                    ),
                                 )
                         else:
                             self.__plugins_model.update(
                                 plugin,
-                                f"Attention not cleaned - ITM: {crcData.itm} UDR: {crcData.udr} NAV: {crcData.nav}",
+                                QCoreApplication.translate(
+                                    "BatchPluginCleaner",
+                                    "Attention not cleaned - ITM: {itm} UDR: {udr} NAV: {nav}",
+                                ).format(itm=crcData.itm, udr=crcData.udr, nav=crcData.nav),
                             )
                     else:
                         self.__plugins_model.update(
-                            plugin, f"Requires manual cleaning - NAV: {crcData.nav}"
+                            plugin,
+                            QCoreApplication.translate(
+                                "BatchPluginCleaner", "Requires manual cleaning - NAV: {nav}"
+                            ).format(nav=crcData.nav),
                         )
                         log_level = keep_logs.MANUAL
 
@@ -1140,7 +1224,7 @@ class PluginProgressWindow(QDialog):
                 self.__plugins_model.update(plugin, result)
                 self.reject()
 
-        self.__main_screen.cancelButton.setText("Close")
+        self.__progress_screen.progressStopButton.setText(QCoreApplication.translate("BatchPluginCleaner", "Close"))
         self.__stopped = True
         if not self.__canceled and self.__organizer.pluginSetting(
             CleanerPlugin.NAME(), "auto_close"
@@ -1172,21 +1256,24 @@ class PluginProgressWindow(QDialog):
             self.__canceled = True
             QMessageBox.critical(
                 self,
-                "Failed to start xEdit",
-                f'Make sure xEdit is registered as an executable (Ctrl+E) with the name "{self.__xEditExecutableName}"',
+                QCoreApplication.translate("BatchPluginCleaner", "Failed to start xEdit"),
+                QCoreApplication.translate(
+                    "BatchPluginCleaner",
+                    'Make sure xEdit is registered as an executable (Ctrl+E) with the name "{name}"',
+                ).format(name=self.__xEditExecutableName),
             )
-            return "Failed to start xEdit"
+            return QCoreApplication.translate("BatchPluginCleaner", "Failed to start xEdit")
 
         waitResult, exitCode = self.__organizer.waitForApplication(exe, False)
         if not waitResult:
             self.__canceled = True
-            return "Failed to wait for xEdit"
+            return QCoreApplication.translate("BatchPluginCleaner", "Failed to wait for xEdit")
 
         if exitCode != 0:
-            return f"xEdit exit code {exitCode}"
+            return QCoreApplication.translate("BatchPluginCleaner", "xEdit exit code {code}").format(code=exitCode)
 
         cd = cleaning_data.LootData.from_xEdit_log(logFile)
-        return cd if cd else "No LOOT cleaning data found in xEdit log file"
+        return cd if cd else QCoreApplication.translate("BatchPluginCleaner", "No LOOT cleaning data found in xEdit log file")
 
 
 class CleanerPlugin(mobase.IPluginTool):
@@ -1211,10 +1298,12 @@ class CleanerPlugin(mobase.IPluginTool):
         return "bluebuiy & wxMichael & GoriRed"
 
     def displayName(self):
-        return "Clean Plugins"
+        return QCoreApplication.translate("BatchPluginCleaner", "Clean Plugins")
 
     def description(self) -> str:
-        return f"Clean all plugins with one button. Requires {gameInfo[self.__organizer.managedGame().gameShortName()]["xEditName"]}"
+        return QCoreApplication.translate(
+            "BatchPluginCleaner", "Clean all plugins with one button. Requires {name}"
+        ).format(name=gameInfo[self.__organizer.managedGame().gameShortName()]["xEditName"])
 
     def version(self) -> mobase.VersionInfo:
         return mobase.VersionInfo(1, 2, 0, mobase.ReleaseType.FINAL)
@@ -1223,22 +1312,22 @@ class CleanerPlugin(mobase.IPluginTool):
         return self.__organizer.pluginSetting(self.name(), "enabled")  # type: ignore
 
     def tooltip(self) -> str:
-        return "Clean all plugins at once"
+        return QCoreApplication.translate("BatchPluginCleaner", "Clean all plugins at once")
 
     def settings(self) -> list[mobase.PluginSetting]:
         return [
-            mobase.PluginSetting("enabled", "enable this plugin", True),
-            mobase.PluginSetting("clean_beth", "Clean base game plugins", False),
-            mobase.PluginSetting("clean_cc", "Clean Creation Club plugins", True),
-            mobase.PluginSetting("clean_else", "Clean mod plugins", True),
+            mobase.PluginSetting("enabled", QCoreApplication.translate("BatchPluginCleaner", "enable this plugin"), True),
+            mobase.PluginSetting("clean_beth", QCoreApplication.translate("BatchPluginCleaner", "Clean base game plugins"), False),
+            mobase.PluginSetting("clean_cc", QCoreApplication.translate("BatchPluginCleaner", "Clean Creation Club plugins"), True),
+            mobase.PluginSetting("clean_else", QCoreApplication.translate("BatchPluginCleaner", "Clean mod plugins"), True),
             mobase.PluginSetting(
                 "explicit_data_path",
-                "If the data directory should be explicitly provided.  May need to be enabled if you get errors from xEdit.",
+                QCoreApplication.translate("BatchPluginCleaner", "If the data directory should be explicitly provided.  May need to be enabled if you get errors from xEdit."),
                 False,
             ),
             mobase.PluginSetting(
                 "explicit_ini_path",
-                "If the ini path should be explicitly provided.  May need to be enabled if you get errors from xEdit.",
+                QCoreApplication.translate("BatchPluginCleaner", "If the ini path should be explicitly provided.  May need to be enabled if you get errors from xEdit."),
                 False,
             ),
             # TODO: Re-enable this if I find a way to force xEdit to perform backups if disabled in GUI
@@ -1249,27 +1338,27 @@ class CleanerPlugin(mobase.IPluginTool):
             # ),
             mobase.PluginSetting(
                 "keep_logs",
-                "xEdit log files to keep. 0=None, 1=Unknown, 3=Manual Cleaning Required, 4=Cleaned, 5=All",
+                QCoreApplication.translate("BatchPluginCleaner", "xEdit log files to keep. 0=None, 1=Unknown, 3=Manual Cleaning Required, 4=Cleaned, 5=All"),
                 4,
             ),
             mobase.PluginSetting(
                 "auto_close",
-                "Auto close plugin selection window after clean.",
+                QCoreApplication.translate("BatchPluginCleaner", "Auto close plugin selection window after clean."),
                 False,
             ),
             mobase.PluginSetting(
                 "exe_name_xedit",
-                "Invoke xEdit as xEdit, not a game-specific name such as FO4Edit.",
+                QCoreApplication.translate("BatchPluginCleaner", "Invoke xEdit as xEdit, not a game-specific name such as FO4Edit."),
                 False,
             ),
             mobase.PluginSetting(
                 "first_dynamic",
-                "Will not auto select this plugin or any with higher priority",
+                QCoreApplication.translate("BatchPluginCleaner", "Will not auto select this plugin or any with higher priority"),
                 "",
             ),
             mobase.PluginSetting(
                 "do_not_clean",
-                "Will not allow cleaning of listed plugins even if known dirty. Comma separated list.",
+                QCoreApplication.translate("BatchPluginCleaner", "Will not allow cleaning of listed plugins even if known dirty. Comma separated list."),
                 "",
             ),
         ]

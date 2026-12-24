@@ -15,3 +15,6 @@ https://www.nexusmods.com/fallout4/mods/85067
 - Removed either of the above previous versions (BatchPluginCleaner.py) from your MO2 plugins folder.  
 While this is an extension to the existing mod, it is no longer a single file, so is moved to it's own folder.
 - Place the 'mo2_batch_plugin_cleaner' folder in to your MO2 plugins folder.
+
+# Language
+The plugin follows MO2's selected language. Place compiled Qt translation files in MO2's `translations` folder, named `mo2_batch_plugin_cleaner_<language>.qm` (for example, `mo2_batch_plugin_cleaner_ru.qm`). Missing translations fall back to English.
