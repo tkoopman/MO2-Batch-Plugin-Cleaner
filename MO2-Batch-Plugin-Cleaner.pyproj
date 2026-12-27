@@ -43,7 +43,7 @@
     <Compile Include="mo2_batch_plugin_cleaner\lib\yaml\__init__.py" />
     <Compile Include="mo2_batch_plugin_cleaner\plugin.py" />
     <Compile Include="mo2_batch_plugin_cleaner\ui_batch_plugin_cleaner_main_screen.py" />
-	<Compile Include="mo2_batch_plugin_cleaner\ui_batch_plugin_cleaner_progress_screen.py" />
+    <Compile Include="mo2_batch_plugin_cleaner\ui_batch_plugin_cleaner_progress_screen.py" />
     <Compile Include="mo2_batch_plugin_cleaner\__init__.py" />
   </ItemGroup>
   <ItemGroup>
@@ -51,7 +51,7 @@
     <Folder Include="mo2_batch_plugin_cleaner\icons\" />
     <Folder Include="mo2_batch_plugin_cleaner\lib\" />
     <Folder Include="mo2_batch_plugin_cleaner\lib\pyyaml-6.0.5.dist-info\" />
-	<Folder Include="mo2_batch_plugin_cleaner\lib\pyyaml-6.0.5.dist-info\licenses\" />
+    <Folder Include="mo2_batch_plugin_cleaner\lib\pyyaml-6.0.5.dist-info\licenses\" />
     <Folder Include="mo2_batch_plugin_cleaner\lib\yaml\" />
     <Folder Include="translations\" />
     <Folder Include="ui\" />
@@ -70,7 +70,38 @@
     <Content Include="mo2_batch_plugin_cleaner\lib\pyyaml-6.0.5.dist-info\top_level.txt" />
     <Content Include="mo2_batch_plugin_cleaner\lib\pyyaml-6.0.5.dist-info\WHEEL" />
     <Content Include="mo2_batch_plugin_cleaner\lib\yaml\_yaml.cp312-win_amd64.pyd" />
-    <Content Include="README.md" /><Content Include="translations\mo2_batch_plugin_cleaner_ru.ts" />
+    <Content Include="README.md" />
+    <Content Include="Translations.md" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_de.ts" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_de.qm" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_en.ts" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_en.qm" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_es.ts" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_es.qm" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_fr.ts" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_fr.qm" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_it.ts" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_it.qm" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_ja.ts" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_ja.qm" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_ko.ts" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_ko.qm" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_nl_NL.ts" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_nl_NL.qm" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_pl_PL.ts" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_pl_PL.qm" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_pt_BR.ts" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_pt_BR.qm" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_ru.ts" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_ru.qm" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_tr.ts" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_tr.qm" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_uk.ts" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_uk.qm" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_zh_CN.ts" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_zh_CN.qm" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_zh_TW.ts" />
+    <Content Include="translations\mo2_batch_plugin_cleaner_zh_TW.qm" />
     <Content Include="ui\batch_plugin_cleaner_progress_screen.ui" />
     <Content Include="ui\batch_plugin_cleaner_main_screen.ui" />
   </ItemGroup>
