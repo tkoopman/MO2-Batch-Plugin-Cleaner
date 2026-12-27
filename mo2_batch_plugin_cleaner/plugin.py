@@ -1306,7 +1306,7 @@ class CleanerPlugin(mobase.IPluginTool):
         ).format(name=gameInfo[self.__organizer.managedGame().gameShortName()]["xEditName"])
 
     def version(self) -> mobase.VersionInfo:
-        return mobase.VersionInfo(1, 2, 0, mobase.ReleaseType.FINAL)
+        return mobase.VersionInfo(1, 4, 0, mobase.ReleaseType.FINAL)
 
     def isActive(self) -> bool:
         return self.__organizer.pluginSetting(self.name(), "enabled")  # type: ignore
